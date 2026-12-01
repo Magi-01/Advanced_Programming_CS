@@ -1,16 +1,27 @@
 #include <iostream>
 #include "utils.hpp"
 #include "read_csv.hpp"
-#include <ctime>
 #include "validation.hpp"
 #include "structs.hpp"
+#include "Regression.hpp"
+#include "data_generations.hpp"
+#include "visualise_data.hpp"
 #include <cstdint>
+#include <ctime>
+#include <memory>
 
-int main() {
+int main(int argc, char* argv[]) {
+    if (argc != 2) {
+        std::cerr << "Usage: " << argv[0] << " <csv_file>" << std::endl;
+        return 1;
+    }
+
     const std::vector<std::string> expected = {
         "timestamp", "count", "hour_sin", "hour_cos", "dow_sin", "dow_cos",
         "is_weekend", "day_index", "is_february", "is_holiday"
     };
+    std::string task = argv[1]; // Get the task type from command line argument (linear or logistic)
+    bool generate_data = argc == 3 && std::string(argv[2]) == "generate"; // Check if data generation is requested
 
     try {
 
@@ -38,6 +49,7 @@ int main() {
         if (!ok) return 1;
         
         constexpr size_t TRAIN_N = 1080, VAL_N = 168;
+        std::vector<std::string> headers = data.headers; // Store the headers of the CSV data for later use
 
         // Split the data into training, validation, and test sets
         CSVData training_data   = slice(data, 0,                 TRAIN_N);
@@ -62,6 +74,43 @@ int main() {
                     << ", last timestamp: "
                     << test_data.timestamp.back().tm_year + 1900 << "-" << test_data.timestamp.back().tm_mon + 1 << "-" << test_data.timestamp.back().tm_mday
                     << std::endl;
+        
+        // !WAITING! This part requires regression to be done
+        std::vector<std::unique_ptr<Regression>> models;
+        if (task == "linear") {
+            models.push_back(std::make_unique<LinearRegression>());
+        } else if (task == "logistic") {
+            models.push_back(std::make_unique<LogisticRegression>());
+        } else if (task == "both") {
+            models.push_back(std::make_unique<LinearRegression>());
+            models.push_back(std::make_unique<LogisticRegression>());
+        } else {
+            throw std::invalid_argument("Unknown task: " + task);
+        }
+
+        for (auto& model : models) {
+            auto pred = model->fit(training_data, validation_data);
+            visualise_data(pred, validation_data);
+            double valLoss = model->loss(validation_data);
+            std::cout << model->name() << " validation loss: " << valLoss << '\n';
+
+            auto m = model->metrics(validation_data);
+            print_metrics(model->name() + " validation metrics\n", m);
+        }
+
+        auto test_result = models[0]->predict(test_data);
+        double testLoss = models[0]->loss(test_data);
+        std::cout << models[0]->name() << " test loss: " << testLoss << '\n';
+
+        if (generate_data) {
+            std::cout << "Generating synthetic data...\n";
+            CSVDATA new_data = generate_synthetic_data(1000, expected);
+            std::cout << "Synthetic data generated in 'synthetic_data.csv'\n";
+        }
+        auto prediction = models[0]->predict(new_data);
+        visualise_data(prediction, new_data);
+        auto test_metrics = models[0]->metrics(new_data);
+        print_metrics(models[0]->name() + " test metrics\n", test_metrics);
     } catch (const ValidationError& e){
         std::cerr << "Error (line " << e.row << "): " << e.message << '\n';
         return 1;

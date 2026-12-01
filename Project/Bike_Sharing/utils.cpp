@@ -72,3 +72,23 @@ void print_row(const CSVData& data, size_t n_rows) {
         std::cout << "No data available." << std::endl;
     }
 }
+
+template <typename T>
+void print_metrics(const std::string& name, const T& m) {
+    std::cout << name << ":\n";
+    if constexpr (std::is_same_v<T, MulticlassMetrics>) {
+        std::cout << "  Accuracy: " << m.accuracy() << "\n";
+        std::cout << "  Macro F1: " << m.macro_f1() << "\n";
+        std::cout << "  Weighted F1: " << m.weighted_f1() << "\n";
+    } else if constexpr (std::is_same_v<T, RegressionMetrics>) {
+        std::cout << "  MSE: " << m.mse() << "\n";
+        std::cout << "  RMSE: " << m.rmse() << "\n";
+        std::cout << "  MAE: " << m.mae() << "\n";
+        std::cout << "  R^2: " << m.r2() << "\n";
+    } else if constexpr (std::is_same_v<T, ClassificationMetrics>) {
+        std::cout << "  Precision: " << m.precision() << "\n";
+        std::cout << "  Recall: " << m.recall() << "\n";
+        std::cout << "  F1: " << m.f1() << "\n";
+        std::cout << "  Accuracy: " << m.accuracy() << "\n";
+    }
+}

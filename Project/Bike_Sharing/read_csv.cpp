@@ -1,12 +1,12 @@
-#include <fstream>
+#include "structs.hpp"
+#include <cstdint>
+#include "constants.hpp"
 #include <iostream>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 #include <ctime>
-#include "structs.hpp"
-#include <cstdint>
-#include "constants.hpp"
 
 // This function splits a string into a vector of strings using the specified delimiter (default is comma).
 static std::vector<std::string> split(const std::string& line, char delim = ',') {
