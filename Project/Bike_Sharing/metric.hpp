@@ -1,134 +1,158 @@
-#if !defined METRICS_HPP
+#ifndef METRICS_HPP
 #define METRICS_HPP
-#include "Regression.hpp"
+
+#include <iostream>
+#include <string>
 #include <vector>
-#include <ctime>
-#include <iomanip>
-#include <sstream>
-#include <cstdint>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
+#include <algorithm>
 
-/*
- This class is used to compute various metrics for regression and classification tasks.
- It keeps track of the number of samples, sum of squared errors, sum of absolute errors, sum of true values, and sum of squared true values for regression metrics.
- It also keeps track of true positives, false positives, false negatives, and true negatives.
- The class provides methods to update the metrics with new samples and to compute various performance metrics such as mean squared error (MSE),
- root mean squared error (RMSE), mean absolute error (MAE), R-squared (R2), precision, recall, F1 score, and accuracy.
-*/
 class Metrics {
 public:
-    // Constructor that initializes the metrics based on the type of regression model (linear or logistic) and the number of classes for classification tasks.
-    template <typename T>
-    explicit Metrics(T model, size_t num_classes) {
-        if constexpr (std::is_same_v<T, LogisticRegression>) {
-            // Constructor that initializes the threshold for classification metrics.
-            explicit Metrics(double threshold = 0.5) : threshold_(threshold) {}
-                : K_(num_classes), C_(num_classes * num_classes, 0) {
-                if (K_ < 2) throw std::invalid_argument("need at least 2 classes");
-            }
-            void update(size_t y_true, size_t y_pred) {
-                if (y_true >= K_ || y_pred >= K_)
-                    throw std::out_of_range("class index out of range");
-                ++n_;
-                ++C_[y_true * K_ + y_pred];
-            }
-            size_t at(size_t t, size_t p) const { return C_[t * K_ + p]; } // Access the confusion matrix at row t and column p.
-
-            // Accuracy is calculated as the number of correct predictions divided by the total number of predictions.
-            double accuracy() const {
-                size_t correct = 0;
-                for (size_t k = 0; k < K_; ++k) correct += at(k, k);
-                return n_ ? double(correct) / n_ : 0.0;
-            }
-
-            // Precision is calculated as the number of true positives for a given class divided by the total number of predicted instances of that class.
-            double precision(size_t k) const {
-                size_t col = 0;
-                for (size_t i = 0; i < K_; ++i) col += at(i, k);
-                return col ? double(at(k, k)) / col : 0.0;
-            }
-
-            // Recall is calculated as the number of true positives for a given class divided by the total number of actual instances of that class.
-            double recall(size_t k) const {
-                size_t row = 0;
-                for (size_t j = 0; j < K_; ++j) row += at(k, j);
-                return row ? double(at(k, k)) / row : 0.0;
-            }
-
-            // F1 score is calculated as the harmonic mean of precision and recall for a given class.
-            double f1(size_t k) const {
-                const double p = precision(k), r = recall(k);
-                return (p + r) > 0.0 ? 2.0 * p * r / (p + r) : 0.0;
-            }
-
-            // Macro F1 score is calculated by taking the F1 score for each class and averaging them.
-            double macro_f1() const {
-                double s = 0.0;
-                for (size_t k = 0; k < K_; ++k) s += f1(k);
-                return s / K_;
-            }
-
-            // Weighted F1 score is calculated by taking the F1 score for each class and weighting it by the number of true instances for that class.
-            double weighted_f1() const {
-                double s = 0.0;
-                for (size_t k = 0; k < K_; ++k) {
-                    size_t support = 0;
-                    for (size_t j = 0; j < K_; ++j) support += at(k, j);
-                    s += f1(k) * support;
-                }
-                return n_ ? s / n_ : 0.0;
-            }
-
-        } else if constexpr (std::is_same_v<T, LinearRegression>) {
-            threshold_ = 0.0; // not used for regression
-            void update(double y_true, double y_pred) {
-                const double err = y_true - y_pred;
-                ++n_;
-                sum_sq_err_  += err * err;
-                sum_abs_err_ += std::abs(err);
-                sum_y_       += y_true;
-                sum_y2_      += y_true * y_true;
-            }
-            // Accessor methods for the number of samples and various regression and classification metrics.
-            size_t count() const { return n_; }
-            double mse() const { return n_ ? sum_sq_err_ / n_ : 0.0; }
-            double rmse() const { return std::sqrt(mse()); }
-            double mae() const { return n_ ? sum_abs_err_ / n_ : 0.0; }
-
-            double r2() const {
-                if (n_ < 2) return 0.0;
-                const double ss_tot = sum_y2_ - sum_y_ * sum_y_ / n_;
-                return ss_tot > 0.0 ? 1.0 - sum_sq_err_ / ss_tot : 0.0;
-            }
-
-            double precision() const { return (tp_ + fp_) ? double(tp_) / (tp_ + fp_) : 0.0; }
-            double recall()    const { return (tp_ + fn_) ? double(tp_) / (tp_ + fn_) : 0.0; }
-            double f1() const {
-                const double p = precision(), r = recall();
-                return (p + r) > 0.0 ? 2.0 * p * r / (p + r) : 0.0;
-            }
-            double accuracy() const { return n_ ? double(tp_ + tn_) / n_ : 0.0; }
-        } else {
-            throw std::invalid_argument("Unknown regression type");
+    explicit Metrics(double threshold = 0.5)
+        : threshold_(threshold) {
+        if (threshold_ < 0.0 || threshold_ > 1.0) {
+            throw std::invalid_argument("Threshold must be between 0 and 1");
         }
     }
-    // Accessor methods for true positives, false positives, false negatives, and true negatives.
+
+    // Regression metrics: linear regression
+    void update_regression(double y_true, double y_pred) {
+        const double err = y_true - y_pred;
+
+        ++n_;
+        sum_sq_err_ += err * err;
+        sum_abs_err_ += std::abs(err);
+        sum_y_ += y_true;
+        sum_y2_ += y_true * y_true;
+    }
+
+    // Classification metrics: binary logistic regression
+    // y_pred is a probability between 0 and 1.
+    void update_classification(double y_true, double y_pred) {
+        if (y_true != 0.0 && y_true != 1.0) {
+            throw std::invalid_argument("Binary labels must be 0 or 1");
+        }
+
+        if (y_pred < 0.0 || y_pred > 1.0) {
+            throw std::invalid_argument("Prediction probability must be between 0 and 1");
+        }
+
+        const bool actual = (y_true == 1.0);
+        const bool predicted = (y_pred >= threshold_);
+
+        ++n_;
+
+        if (actual && predicted) {
+            ++tp_;
+        } else if (!actual && predicted) {
+            ++fp_;
+        } else if (actual && !predicted) {
+            ++fn_;
+        } else {
+            ++tn_;
+        }
+    }
+
+    // Regression metrics
+    size_t count() const {
+        return n_;
+    }
+
+    double mse() const {
+        return n_ ? sum_sq_err_ / n_ : 0.0;
+    }
+
+    double rmse() const {
+        return std::sqrt(mse());
+    }
+
+    double mae() const {
+        return n_ ? sum_abs_err_ / n_ : 0.0;
+    }
+
+    double r2() const {
+        if (n_ < 2) return 0.0;
+
+        const double ss_tot = sum_y2_ - (sum_y_ * sum_y_) / n_;
+
+        return ss_tot > 0.0
+            ? 1.0 - sum_sq_err_ / ss_tot
+            : 0.0;
+    }
+
+    // Classification metrics
     size_t tp() const { return tp_; }
     size_t fp() const { return fp_; }
     size_t fn() const { return fn_; }
     size_t tn() const { return tn_; }
 
+    double precision() const {
+        const size_t denominator = tp_ + fp_;
+        return denominator ? static_cast<double>(tp_) / denominator : 0.0;
+    }
+
+    double recall() const {
+        const size_t denominator = tp_ + fn_;
+        return denominator ? static_cast<double>(tp_) / denominator : 0.0;
+    }
+
+    double f1() const {
+        const double p = precision();
+        const double r = recall();
+
+        return (p + r) > 0.0
+            ? 2.0 * p * r / (p + r)
+            : 0.0;
+    }
+
+    double accuracy() const {
+        const size_t total = tp_ + fp_ + fn_ + tn_;
+
+        return total
+            ? static_cast<double>(tp_ + tn_) / total
+            : 0.0;
+    }
+
 private:
-    double threshold_; // threshold for classification
-    size_t n_ = 0; // number of samples
-    // For regression metrics
-    double sum_sq_err_ = 0.0, sum_abs_err_ = 0.0, sum_y_ = 0.0, sum_y2_ = 0.0;
-    // For classification metrics
-    size_t tp_ = 0, fp_ = 0, fn_ = 0, tn_ = 0;
-    size_t K_; // number of classes
-    std::vector<size_t> C_;   // row-major K x K confusion matrix
+    double threshold_;
+
+    // Regression
+    size_t n_ = 0;
+    double sum_sq_err_ = 0.0;
+    double sum_abs_err_ = 0.0;
+    double sum_y_ = 0.0;
+    double sum_y2_ = 0.0;
+
+    // Binary classification
+    size_t tp_ = 0;
+    size_t fp_ = 0;
+    size_t fn_ = 0;
+    size_t tn_ = 0;
 };
+
+inline void print_regression_metrics(
+    const std::string& name,
+    const Metrics& m
+) {
+    std::cout << name << ":\n";
+    std::cout << "  MSE:  " << m.mse() << '\n';
+    std::cout << "  RMSE: " << m.rmse() << '\n';
+    std::cout << "  MAE:  " << m.mae() << '\n';
+    std::cout << "  R^2:  " << m.r2() << '\n';
+}
+
+inline void print_classification_metrics(
+    const std::string& name,
+    const Metrics& m
+) {
+    std::cout << name << ":\n";
+    std::cout << "  Precision: " << m.precision() << '\n';
+    std::cout << "  Recall:    " << m.recall() << '\n';
+    std::cout << "  F1:        " << m.f1() << '\n';
+    std::cout << "  Accuracy:  " << m.accuracy() << '\n';
+}
 
 #endif

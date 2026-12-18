@@ -6,6 +6,8 @@
 #include "structs.hpp"
 #include "constants.hpp"
 
+using Matrix = std::vector<std::vector<double>>; // Define a type alias for a 2D vector of doubles, representing a matrix
+
 CSVData slice(const CSVData& d, size_t begin, size_t end) {
         if (begin > end || end > d.rows())
             throw std::out_of_range("slice: invalid range");
@@ -73,22 +75,34 @@ void print_row(const CSVData& data, size_t n_rows) {
     }
 }
 
-template <typename T>
-void print_metrics(const std::string& name, const T& m) {
-    std::cout << name << ":\n";
-    if constexpr (std::is_same_v<T, MulticlassMetrics>) {
-        std::cout << "  Accuracy: " << m.accuracy() << "\n";
-        std::cout << "  Macro F1: " << m.macro_f1() << "\n";
-        std::cout << "  Weighted F1: " << m.weighted_f1() << "\n";
-    } else if constexpr (std::is_same_v<T, RegressionMetrics>) {
-        std::cout << "  MSE: " << m.mse() << "\n";
-        std::cout << "  RMSE: " << m.rmse() << "\n";
-        std::cout << "  MAE: " << m.mae() << "\n";
-        std::cout << "  R^2: " << m.r2() << "\n";
-    } else if constexpr (std::is_same_v<T, ClassificationMetrics>) {
-        std::cout << "  Precision: " << m.precision() << "\n";
-        std::cout << "  Recall: " << m.recall() << "\n";
-        std::cout << "  F1: " << m.f1() << "\n";
-        std::cout << "  Accuracy: " << m.accuracy() << "\n";
+std::pair<const Matrix, const Vec> csv_to_matrix(const CSVData& data, bool logistic, double demand_threshold) {
+    Matrix X;
+    Vec y;
+
+    const size_t n = data.rows();
+
+    X.reserve(n);
+    y.reserve(n);
+
+    for (size_t i = 0; i < n; ++i) {
+        Vec row = {
+            data.hour_sin[i],
+            data.hour_cos[i],
+            data.day_sin[i],
+            data.day_cos[i],
+            static_cast<double>(data.is_weekend[i]),
+            static_cast<double>(data.day_index[i]),
+            static_cast<double>(data.is_february[i]),
+            static_cast<double>(data.is_holiday[i])
+        };
+
+        X.push_back(row);
+        if (logistic) {
+            y.push_back(static_cast<double>(data.count[i] > demand_threshold ? 1 : 0));
+        } else {
+            y.push_back(std::log1p(static_cast<double>(data.count[i])));
+        }
     }
+
+    return {X, y};
 }

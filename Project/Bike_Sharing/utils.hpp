@@ -16,11 +16,31 @@ unsigned int day_of_week(size_t day_index);
 void print_header(const std::vector<std::string>& headers);
 // Utility function to print n rows (default 5) of the CSV data.
 void print_row(const CSVData& data, size_t n_rows=5);
-// Template for calculating mean as its type can be any numeric type but there is no need to do hard calculations to optimise
-template <typename T>
-T mean(const std::vector<T>& v) {
-    return std::accumulate(v.begin(), v.end(), T(0)) / static_cast<T>(v.size());
+// Dataframe to matrix conversion
+std::pair<const Matrix, const Vec> csv_to_matrix(const CSVData& data, bool logistic=false, double demand_threshold = 0.0);
+
+inline void visualise_data(
+    const Vec& predictions,
+    const CSVData& actual_data,
+    size_t n_rows = 100
+) {
+    if (predictions.size() != actual_data.rows() ||
+        actual_data.count.size() != actual_data.rows()) {
+        throw std::invalid_argument(
+            "Predictions and actual data sizes do not match."
+        );
+    }
+
+    std::cout << "\nVisualisation of Predictions vs Actual Data:\n";
+    std::cout << "Index\tPredicted\tActual\n";
+
+    const size_t limit = std::min(n_rows, predictions.size());
+
+    for (size_t i = 0; i < limit; ++i) {
+        std::cout << i << "\t"
+                  << predictions[i] << "\t"
+                  << actual_data.count[i] << '\n';
+    }
 }
-void print_metrics(const std::string& name, const Metrics& m);
 
 #endif // UTILS_HPP

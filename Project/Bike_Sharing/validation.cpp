@@ -7,9 +7,8 @@
 #include <array>
 #include <algorithm>
 #include <string>
-
-
-
+#include <cstdint>
+#include <sstream>
 
 ValidationError validate_timestamps(const std::vector<std::tm>& ts) {
     if (ts.size() != N_ROWS)
@@ -70,10 +69,12 @@ ValidationError validate_day_cos_sin(const std::vector<double>& day_sin, const s
     return ValidationError::success();
 }
 
-ValidationError validate_calendar_features(const std::vector<unsigned int>& day_index,
-                                           const std::vector<uint8_t>& is_weekend,
-                                           const std::vector<uint8_t>& is_february,
-                                           const std::vector<uint8_t>& is_holiday) {
+ValidationError validate_calendar_features(
+    const std::vector<unsigned int>& day_index,
+    const std::vector<std::uint8_t>& is_weekend,
+    const std::vector<std::uint8_t>& is_february,
+    const std::vector<std::uint8_t>& is_holiday
+) {
     if (day_index.size() != N_ROWS || is_weekend.size() != N_ROWS ||
         is_february.size() != N_ROWS || is_holiday.size() != N_ROWS)
         return ValidationError::fail("Invalid vector sizes", 0);
@@ -90,7 +91,7 @@ ValidationError validate_calendar_features(const std::vector<unsigned int>& day_
         const uint8_t exp_holiday  =
             std::find(HOLIDAYS.begin(), HOLIDAYS.end(), idx) != HOLIDAYS.end() ? 1 : 0;
 
-        auto bad = [&](const char* name, unsigned got, unsigned want) {
+        auto bad = [&](const char* name, uint8_t got, uint8_t want) {
             return ValidationError::fail(
                 std::string(name) + ": got " + std::to_string(got) +
                 ", expected " + std::to_string(want), r);
